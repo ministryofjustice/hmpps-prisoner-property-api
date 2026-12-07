@@ -160,6 +160,13 @@ The legacy clean-up closes the NOMIS backlog a prison inherits when it is switch
 held for people who left more than 13 months ago — by marking it removed, asynchronously, one container
 per transaction, telling NOMIS as it goes. See [docs/legacy-cleanup.md](docs/legacy-cleanup.md).
 
+**Active prisons** (`/active-prisons`) — reference data for the list of active (operational) prisons from
+prison-register.
+
+| Method & path | Role | Description |
+| --- | --- | --- |
+| `GET /` | RO | The active (operational) prisons |
+
 **Storage locations** (`/property-locations`)
 
 | Method & path | Role | Description |
