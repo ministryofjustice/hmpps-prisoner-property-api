@@ -44,7 +44,7 @@ class PrisonRegisterClient(
   }
 
   /**
-   * All prisons from prison-register, including both active and inactive/closed establishments.
+   * Active (operational) prisons from prison-register, excluding inactive/closed establishments.
    * Cached for 24 hours.
    */
   @Cacheable(CacheConfiguration.PRISON_NAMES_CACHE_NAME, key = "'allPrisons'")
