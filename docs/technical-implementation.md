@@ -36,7 +36,7 @@ There is **no custom `SecurityConfiguration`** — JWT resource-server security 
 
 ## Resources
 
-Four controllers, split by audience rather than by entity — each has a different caller and a different
+Five controllers, split by audience rather than by entity — each has a different caller and a different
 role, and keeping them apart is what stops staff endpoints and machine endpoints sharing a blast radius.
 
 | Resource | Base path | Role | Caller |
@@ -45,6 +45,7 @@ role, and keeping them apart is what stops staff endpoints and machine endpoints
 | `SyncPropertyContainerResource` | `/sync/property-containers` | `__SYNC` | NOMIS sync/migration services |
 | `ActiveAgenciesResource` | `/active-agencies` | `__ADMIN` | The rollout console |
 | `LegacyCleanupResource` | `/active-agencies/{id}/cleanup` | `__ADMIN` | The rollout console's legacy clean-up (preview, start, progress) |
+| `ActivePrisonsResource` | `/active-prisons` | `__RO` | The front end and read-only endpoints — reference data for active prisons |
 | `PropertyLocationAdminResource` | `/property-locations` | `__LOCATION_ADMIN` | The location-admin screens |
 
 > **Convention (enforced by tests):** every endpoint needs full springdoc `@Operation`/`@ApiResponse`
@@ -64,13 +65,15 @@ reconciliation sweep never loads events for the whole estate.
 | `PropertyContainerService` | Every read. `@Transactional(readOnly = true)`. Also builds the prisoner timeline. |
 | `PropertyContainerWriteService` | Every staff write — create, update, dispose, remove, combine, move — plus the listener-driven `prisonerReceived` / `prisonerReleased` / `prisonerDied`. |
 | `SyncPropertyContainerService` | The NOMIS path only: `sync` (ongoing) and `migrate` (bulk initial load). |
+| `PrisonRegisterService` | Reference data: list of active (operational) prisons from prison-register. |
 
 All three build their events through **`PropertyContainerEventFactory`**, so an event raised by a staff
-action and one raised by NOMIS sync are the same shape. Six smaller components support them:
+action and one raised by NOMIS sync are the same shape. Seven smaller components support them:
 
 | Component | Responsibility |
 | --- | --- |
 | `ActiveAgenciesService` | The rollout flag. Deliberately **not** cached, so an admin toggle can't flip-flop between pods. |
+| `PrisonRegisterService` | Reference data: list of active (operational) prisons from prison-register. For read-only endpoints. |
 | `cleanup/LegacyCleanupRule` | The pure 13-month retention rule: may this container be closed, given its type and disposal date, where its owner is now and the cut-off. |
 | `cleanup/LegacyCleanupService` | Preview and start of a legacy clean-up job; sends the start message to the `prisonerpropertycleanup` queue after commit. |
 | `cleanup/LegacyCleanupProcessingService` | Runs a job from the queue: claims it under a row lock, closes each item in its own transaction, publishes after each commit. |

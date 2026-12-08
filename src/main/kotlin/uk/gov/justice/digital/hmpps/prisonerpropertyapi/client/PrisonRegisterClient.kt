@@ -43,6 +43,16 @@ class PrisonRegisterClient(
     return fetchPrisons().filter { it.active }.map { it.prisonId }.toSet()
   }
 
+  /**
+   * Active (operational) prisons from prison-register, excluding inactive/closed establishments.
+   * Cached for 24 hours.
+   */
+  @Cacheable(CacheConfiguration.PRISON_NAMES_CACHE_NAME, key = "'allPrisons'")
+  fun getActivePrisons(): List<PrisonDto> {
+    log.debug("Looking up all prisons")
+    return fetchPrisons().filter { it.active }
+  }
+
   private fun fetchPrisons(): List<PrisonDto> = prisonRegisterWebClient
     .get()
     .uri("/prisons")
