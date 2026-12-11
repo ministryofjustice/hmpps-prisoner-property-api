@@ -8,15 +8,15 @@ info:
 servers:
   development:
     host: "hmpps-domain-events-dev.live-1.cloud-platform.service.justice.gov.uk"
-    protocol: sqs
+    protocol: sns
     description: Development Environment
   preproduction:
     host: "hmpps-domain-events-preprod.live-1.cloud-platform.service.justice.gov.uk"
-    protocol: sqs
+    protocol: sns
     description: Pre-production Environment
   production:
     host: "hmpps-domain-events-prod.live-1.cloud-platform.service.justice.gov.uk"
-    protocol: sqs
+    protocol: sns
     description: Production Environment
 
 components:
