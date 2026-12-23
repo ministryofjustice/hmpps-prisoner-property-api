@@ -965,8 +965,10 @@ class PropertyContainerResourceIntegrationTest : IntegrationTestBase() {
       .jsonPath("$[0].eventType").isEqualTo("CREATED_SEALED")
       .jsonPath("$[0].sealNumber").isEqualTo("SEAL020")
       .jsonPath("$[1].itemType").isEqualTo("PRISONER_MOVEMENT")
+      .jsonPath("$[1].movementKind").isEqualTo("ADMISSION")
       .jsonPath("$[1].eventDateTime").isEqualTo("2026-06-15T09:00:00")
       .jsonPath("$[5].itemType").isEqualTo("PRISONER_MOVEMENT")
+      .jsonPath("$[5].movementKind").isEqualTo("ADMISSION")
       .jsonPath("$[5].eventDateTime").isEqualTo("2025-12-01T09:00:00")
   }
 

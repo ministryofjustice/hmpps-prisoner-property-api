@@ -591,7 +591,8 @@ class PropertyContainerService(
       .getOrNull() ?: return emptyList()
 
     return timeline.periods.flatMap { period ->
-      period.stays.mapIndexed { index, stay ->
+      // distinct first, so a stay returned twice is not read as an admission followed by a transfer in
+      period.stays.distinct().mapIndexed { index, stay ->
         val prisonId = stay.prison.code
         Arrival(
           prisonId,
