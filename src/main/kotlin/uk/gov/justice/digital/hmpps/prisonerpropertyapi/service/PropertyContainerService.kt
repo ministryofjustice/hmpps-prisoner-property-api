@@ -7,7 +7,7 @@ import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import uk.gov.justice.digital.hmpps.prisonerpropertyapi.client.LocationsClient
-import uk.gov.justice.digital.hmpps.prisonerpropertyapi.client.PrisonApiClient
+import uk.gov.justice.digital.hmpps.prisonerpropertyapi.client.PersonLocationClient
 import uk.gov.justice.digital.hmpps.prisonerpropertyapi.client.PrisonRegisterClient
 import uk.gov.justice.digital.hmpps.prisonerpropertyapi.client.Prisoner
 import uk.gov.justice.digital.hmpps.prisonerpropertyapi.client.PrisonerSearchClient
@@ -43,7 +43,7 @@ class PropertyContainerService(
   private val prisonerSearchClient: PrisonerSearchClient,
   private val prisonRegisterClient: PrisonRegisterClient,
   private val locationsClient: LocationsClient,
-  private val prisonApiClient: PrisonApiClient,
+  private val personLocationClient: PersonLocationClient,
   private val activeAgenciesService: ActiveAgenciesService,
   private val statusResolver: ContainerStatusResolver,
   private val overlayFactory: PrisonStatusOverlayFactory,
@@ -482,9 +482,9 @@ class PropertyContainerService(
     // build the DPS-first-used markers. Fetched once and shared by both.
     val rolloutDates = activeAgenciesService.getActiveAgencyRolloutDates()
 
-    // Admission / transfer-in items are assembled at read time from prison-api's movement history, then cut down
-    // to the ones that explain the property plus the arrival at the current prison. Best-effort: a prison-api
-    // failure yields no movement items rather than failing the whole timeline.
+    // Admission / transfer-in items are assembled at read time from the person's prison stays, then cut down
+    // to the ones that explain the property plus the arrival at the current prison. Best-effort: a
+    // person-location-api failure yields no movement items rather than failing the whole timeline.
     val movementItems = relevantArrivals(
       buildMovementItems(prisonerNumber, prisonerName, prisonNames, rolloutDates),
       propertyAnchors,
@@ -540,7 +540,7 @@ class PropertyContainerService(
   }
 
   /**
-   * The arrivals worth showing. prison-api returns every admission and transfer in, so a person with many short
+   * The arrivals worth showing. person-location-api returns every stay, so a person with many short
    * sentences gets long runs of "admitted to" lines for prisons that never held their property - noise that
    * buries the property events, and without the releases it does not tell a coherent story. Kept instead:
    * - for each container event, the latest arrival at the prison holding the container on or before that event -
@@ -548,8 +548,8 @@ class PropertyContainerService(
    *   handled in two separate stays at the same prison keeps both arrivals;
    * - the latest arrival at the prison the person is in now ([currentPrisonId]; null when released or in
    *   transit), even with no property there yet, so the history shows where they are.
-   * An event with no earlier arrival at its prison keeps nothing. Distinct arrivals only, which also drops the
-   * duplicate rows prison-api occasionally returns.
+   * An event with no earlier arrival at its prison keeps nothing. Distinct arrivals only, so a stay
+   * returned twice shows once.
    */
   private fun relevantArrivals(
     arrivals: List<Arrival>,
@@ -574,10 +574,11 @@ class PropertyContainerService(
   private data class Arrival(val prisonId: String, val item: PrisonerTimelineItemDto)
 
   /**
-   * Admission and transfer-in movement items from prison-api's prison-timeline. Per booking, each ADM movement
-   * becomes an "admitted to" item and each transfer a "transferred in to" item; TAP (temporary-absence returns)
-   * are skipped. Each arrival is labelled with the receiving establishment's property system at that date (see
-   * [propertySystemAt]). Degrades to an empty list on any prison-api failure so the timeline never fails.
+   * Admission and transfer-in movement items from person-location-api's timeline. In each period of custody the
+   * first stay becomes an "admitted to" item and every later stay a "transferred in to" item; returns from court
+   * or temporary absence do not start a new stay, so they never appear. Each arrival is labelled with
+   * the receiving establishment's property system at that date (see [propertySystemAt]). Degrades to an empty
+   * list on any person-location-api failure so the timeline never fails.
    */
   private fun buildMovementItems(
     prisonerNumber: String,
@@ -585,44 +586,27 @@ class PropertyContainerService(
     prisonNames: Map<String, String>,
     rolloutDates: Map<String, LocalDateTime>,
   ): List<Arrival> {
-    val summary = runCatching { prisonApiClient.getPrisonTimeline(prisonerNumber) }
-      .onFailure { log.warn("prison-api timeline lookup failed for {}, omitting movement items", prisonerNumber, it) }
+    val timeline = runCatching { personLocationClient.getTimeline(prisonerNumber) }
+      .onFailure { log.warn("person-location-api timeline lookup failed for {}, omitting movement items", prisonerNumber, it) }
       .getOrNull() ?: return emptyList()
 
-    return summary.prisonPeriod.flatMap { period ->
-      val admissions = period.movementDates
-        .filter { it.inwardType == ADMISSION_MOVEMENT_TYPE && it.admittedIntoPrisonId != null && it.dateInToPrison != null }
-        .map {
-          Arrival(
-            it.admittedIntoPrisonId!!,
-            PrisonerTimelineItemDto.prisonerMovement(
-              kind = MovementKind.ADMISSION,
-              prisonerNumber = prisonerNumber,
-              prisonerName = prisonerName,
-              dateInToPrison = it.dateInToPrison!!,
-              toPrisonId = it.admittedIntoPrisonId!!,
-              toPrisonName = prisonNames[it.admittedIntoPrisonId],
-              propertySystem = propertySystemAt(it.admittedIntoPrisonId, it.dateInToPrison, rolloutDates),
-            ),
-          )
-        }
-      val transfersIn = period.transfers
-        .filter { it.toPrisonId != null && it.dateInToPrison != null }
-        .map {
-          Arrival(
-            it.toPrisonId!!,
-            PrisonerTimelineItemDto.prisonerMovement(
-              kind = MovementKind.TRANSFER_IN,
-              prisonerNumber = prisonerNumber,
-              prisonerName = prisonerName,
-              dateInToPrison = it.dateInToPrison!!,
-              toPrisonId = it.toPrisonId!!,
-              toPrisonName = prisonNames[it.toPrisonId],
-              propertySystem = propertySystemAt(it.toPrisonId, it.dateInToPrison, rolloutDates),
-            ),
-          )
-        }
-      admissions + transfersIn
+    return timeline.periods.flatMap { period ->
+      // distinct first, so a stay returned twice is not read as an admission followed by a transfer in
+      period.stays.distinct().mapIndexed { index, stay ->
+        val prisonId = stay.prison.code
+        Arrival(
+          prisonId,
+          PrisonerTimelineItemDto.prisonerMovement(
+            kind = if (index == 0) MovementKind.ADMISSION else MovementKind.TRANSFER_IN,
+            prisonerNumber = prisonerNumber,
+            prisonerName = prisonerName,
+            dateInToPrison = stay.arrival.at,
+            toPrisonId = prisonId,
+            toPrisonName = prisonNames[prisonId],
+            propertySystem = propertySystemAt(prisonId, stay.arrival.at, rolloutDates),
+          ),
+        )
+      }
     }
   }
 
@@ -679,8 +663,5 @@ class PropertyContainerService(
 
     /** The storage-location search term that means "held offsite at Branston" rather than an internal code. */
     const val BRANSTON_SEARCH_TERM = "BRANSTON"
-
-    /** prison-api SignificantMovement.inwardType for a genuine admission into custody (vs TAP, a temporary-absence return). */
-    const val ADMISSION_MOVEMENT_TYPE = "ADM"
   }
 }

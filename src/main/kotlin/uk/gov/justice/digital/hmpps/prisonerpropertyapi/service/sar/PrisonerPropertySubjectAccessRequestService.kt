@@ -17,8 +17,8 @@ import java.time.LocalDate
  *
  * It reads the containers and their events directly rather than going through
  * [uk.gov.justice.digital.hmpps.prisonerpropertyapi.service.PropertyContainerService]: the product read paths
- * enrich what they return by calling prisoner-search, prison-register, locations-inside-prison and prison-api,
- * and a SAR response must contain only data this product owns.
+ * enrich what they return by calling prisoner-search, prison-register, locations-inside-prison and
+ * person-location-api, and a SAR response must contain only data this product owns.
  */
 @Service
 class PrisonerPropertySubjectAccessRequestService(

@@ -18,7 +18,7 @@ import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
 import uk.gov.justice.digital.hmpps.prisonerpropertyapi.client.LocationDetail
 import uk.gov.justice.digital.hmpps.prisonerpropertyapi.client.LocationsClient
-import uk.gov.justice.digital.hmpps.prisonerpropertyapi.client.PrisonApiClient
+import uk.gov.justice.digital.hmpps.prisonerpropertyapi.client.PersonLocationClient
 import uk.gov.justice.digital.hmpps.prisonerpropertyapi.client.PrisonRegisterClient
 import uk.gov.justice.digital.hmpps.prisonerpropertyapi.client.PrisonRoll
 import uk.gov.justice.digital.hmpps.prisonerpropertyapi.client.Prisoner
@@ -48,7 +48,7 @@ class PropertyContainerServiceTest {
   private val prisonerSearchClient = mock<PrisonerSearchClient>()
   private val prisonRegisterClient = mock<PrisonRegisterClient>()
   private val locationsClient = mock<LocationsClient>()
-  private val prisonApiClient = mock<PrisonApiClient>()
+  private val personLocationClient = mock<PersonLocationClient>()
   private val activeAgenciesService = mock<ActiveAgenciesService>()
 
   // The resolver and overlay factory are the real thing, not mocks: they hold the status rule under test, and
@@ -61,7 +61,7 @@ class PropertyContainerServiceTest {
     prisonerSearchClient,
     prisonRegisterClient,
     locationsClient,
-    prisonApiClient,
+    personLocationClient,
     activeAgenciesService,
     statusResolver,
     overlayFactory,

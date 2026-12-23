@@ -228,8 +228,8 @@ no property and `209` when asked for a probation case reference, which this serv
 Two things about it are load-bearing and easy to undo by accident:
 
 - It reads the database directly rather than through `PropertyContainerService`. The product read paths
-  enrich what they return from prisoner-search, prison-register, locations-inside-prison and prison-api,
-  and a SAR response must contain only data this service owns.
+  enrich what they return from prisoner-search, prison-register, locations-inside-prison and
+  person-location-api, and a SAR response must contain only data this service owns.
 - A date range selects *containers*, not events. A container created before the range but touched inside
   it is returned with its full history, because a partial history reads as a misleading account of what
   happened to someone's property.

@@ -4,6 +4,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.cache.CacheManager
 import uk.gov.justice.digital.hmpps.prisonerpropertyapi.domain.ActiveAgency
@@ -16,7 +18,7 @@ import uk.gov.justice.digital.hmpps.prisonerpropertyapi.domain.PropertyEventType
 import uk.gov.justice.digital.hmpps.prisonerpropertyapi.domain.RemovalOutcome
 import uk.gov.justice.digital.hmpps.prisonerpropertyapi.integration.wiremock.HmppsAuthApiExtension.Companion.hmppsAuth
 import uk.gov.justice.digital.hmpps.prisonerpropertyapi.integration.wiremock.LocationsApiExtension.Companion.locations
-import uk.gov.justice.digital.hmpps.prisonerpropertyapi.integration.wiremock.PrisonApiExtension.Companion.prisonApi
+import uk.gov.justice.digital.hmpps.prisonerpropertyapi.integration.wiremock.PersonLocationApiExtension.Companion.personLocation
 import uk.gov.justice.digital.hmpps.prisonerpropertyapi.integration.wiremock.PrisonRegisterApiExtension.Companion.prisonRegister
 import uk.gov.justice.digital.hmpps.prisonerpropertyapi.integration.wiremock.PrisonerSearchApiExtension.Companion.prisonerSearch
 import java.time.LocalDate
@@ -623,17 +625,14 @@ class PropertyContainerResourceIntegrationTest : IntegrationTestBase() {
       LOCATION_A.toString() to "Old Property Store",
       LOCATION_B.toString() to "Reception Property Store",
     )
-    // Admission and transfer-in movement rows are sourced from prison-api. Only two are kept: the Leeds
+    // Admission and transfer-in movement rows are sourced from person-location-api. Only two are kept: the Leeds
     // admission that began the stay in which the containers were stored, and the transfer in to Moorland, where
     // the prisoner is now. The earlier Leeds stay and the old Moorland admission explain no property.
-    prisonApi.stubGetPrisonTimeline(
+    personLocation.stubGetTimeline(
       "A1234BC",
-      admissions = listOf(
-        "LEI" to "2025-06-01T09:00:00",
-        "MDI" to "2025-09-01T09:00:00",
-        "LEI" to "2025-12-01T09:00:00",
-      ),
-      transfers = listOf("MDI" to "2026-06-01T10:00:00"),
+      listOf("LEI" to "2025-06-01T09:00:00"),
+      listOf("MDI" to "2025-09-01T09:00:00"),
+      listOf("LEI" to "2025-12-01T09:00:00", "MDI" to "2026-06-01T10:00:00"),
     )
     // A second container for the same prisoner: created, the prisoner then moved to MDI (received),
     // and it was finally transferred out. Its seal never changes, so every item shows SN880032.
@@ -644,7 +643,7 @@ class PropertyContainerResourceIntegrationTest : IntegrationTestBase() {
       .exchange()
       .expectStatus().isOk
       .expectBody()
-      // 3 seed events + 3 transferred-container events + 2 relevant prison-api movements
+      // 3 seed events + 3 transferred-container events + 2 relevant arrivals
       .jsonPath("$.length()").isEqualTo(8)
       // newest first: the transfer in to Moorland, kept because it is where the prisoner is now
       .jsonPath("$[0].itemType").isEqualTo("PRISONER_MOVEMENT")
@@ -690,7 +689,7 @@ class PropertyContainerResourceIntegrationTest : IntegrationTestBase() {
     hmppsAuth.stubGrantToken()
     prisonerSearch.stubGetPrisoner("A1234BC")
     prisonRegister.stubGetPrisons()
-    prisonApi.stubGetPrisonTimeline("A1234BC")
+    personLocation.stubGetTimeline("A1234BC")
     repository.deleteAll()
 
     val combinedAt = baseTime.plusDays(1)
@@ -727,7 +726,7 @@ class PropertyContainerResourceIntegrationTest : IntegrationTestBase() {
     prisonerSearch.stubGetPrisoner("A1234BC")
     prisonRegister.stubGetPrisons()
     locations.stubPostLocationsBatch(LOCATION_A.toString())
-    prisonApi.stubGetPrisonTimeline("A1234BC")
+    personLocation.stubGetTimeline("A1234BC")
     // Replace the seed with a container created STANDARD and later changed to EXCESS, staying in the same
     // location throughout - the scenario that showed the original "added to storage" entry as EXCESS.
     repository.deleteAll()
@@ -774,13 +773,11 @@ class PropertyContainerResourceIntegrationTest : IntegrationTestBase() {
     hmppsAuth.stubGrantToken()
     prisonerSearch.stubGetPrisoner("A1234BC") // currently at Moorland
     prisonRegister.stubGetPrisons()
-    prisonApi.stubGetPrisonTimeline(
+    personLocation.stubGetTimeline(
       "A1234BC",
-      admissions = listOf(
-        "LEI" to "2025-11-01T09:00:00", // held no property and not where they are now
-        "MDI" to "2026-02-01T09:00:00", // an earlier stay at the current prison
-        "MDI" to "2026-05-01T09:00:00", // the current stay
-      ),
+      listOf("LEI" to "2025-11-01T09:00:00"), // held no property and not where they are now
+      listOf("MDI" to "2026-02-01T09:00:00"), // an earlier stay at the current prison
+      listOf("MDI" to "2026-05-01T09:00:00"), // the current stay
     )
     // No property saved for A1234BC beyond the seed - remove it so the person is property-less.
     repository.deleteAll()
@@ -804,7 +801,7 @@ class PropertyContainerResourceIntegrationTest : IntegrationTestBase() {
     prisonerSearch.stubGetPrisoner("A1234BC")
     prisonRegister.stubGetPrisons()
     locations.stubPostLocationsBatch(LOCATION_B.toString())
-    prisonApi.stubGetPrisonTimeline("A1234BC")
+    personLocation.stubGetTimeline("A1234BC")
     // LEI (where the seeded container is held) was switched on in DPS on 2026-03-01; the marker sits at that
     // date, which is newer than the seed container's events (2026-01-01), so it leads the newest-first list.
     activeAgencyRepository.save(ActiveAgency("LEI", active = true, updatedAt = LocalDateTime.parse("2026-03-01T09:00:00"), updatedBy = "ADMIN"))
@@ -827,7 +824,7 @@ class PropertyContainerResourceIntegrationTest : IntegrationTestBase() {
     hmppsAuth.stubGrantToken()
     prisonerSearch.stubGetPrisoner("A1234BC")
     prisonRegister.stubGetPrisons()
-    prisonApi.stubGetPrisonTimeline("A1234BC")
+    personLocation.stubGetTimeline("A1234BC")
     activeAgencyRepository.save(ActiveAgency("LEI", active = true, updatedAt = LocalDateTime.parse("2026-03-01T09:00:00"), updatedBy = "ADMIN"))
     repository.deleteAll() // property-less: the DPS marker is scoped to establishments the person holds property at
 
@@ -847,12 +844,15 @@ class PropertyContainerResourceIntegrationTest : IntegrationTestBase() {
     locations.stubPostLocationsBatch(LOCATION_B.toString())
     // Leeds went live on DPS on 2026-03-01.
     activeAgencyRepository.save(ActiveAgency("LEI", active = true, updatedAt = LocalDateTime.parse("2026-03-01T09:00:00"), updatedBy = "ADMIN"))
-    prisonApi.stubGetPrisonTimeline(
+    personLocation.stubGetTimeline(
       "A1234BC",
-      // before Leeds' rollout -> NOMIS; kept as it began the stay in which the seed container was stored
-      admissions = listOf("LEI" to "2025-12-01T09:00:00"),
-      // after Leeds' rollout -> DPS; kept as the arrival at the current prison
-      transfers = listOf("LEI" to "2026-07-01T09:00:00"),
+      listOf(
+        // before Leeds' rollout -> NOMIS; kept as it began the stay in which the seed container was stored
+        "LEI" to "2025-12-01T09:00:00",
+        "MDI" to "2026-02-01T09:00:00",
+        // after Leeds' rollout -> DPS; kept as the arrival at the current prison
+        "LEI" to "2026-07-01T09:00:00",
+      ),
     )
 
     webTestClient.get().uri("/property-containers/prisoner/A1234BC/events")
@@ -878,17 +878,19 @@ class PropertyContainerResourceIntegrationTest : IntegrationTestBase() {
     prisonRegister.stubGetPrisons()
     locations.stubPostLocationsBatch(LOCATION_B.toString())
     // The seed container was stored at Leeds on 2026-01-01.
-    prisonApi.stubGetPrisonTimeline(
+    personLocation.stubGetTimeline(
       "A1234BC",
-      admissions = listOf(
-        "LEI" to "2025-06-01T09:00:00", // an earlier Leeds stay - dropped
-        "LEI" to "2025-12-01T09:00:00", // began the stay in which the container was stored - kept
-        "LEI" to "2025-12-01T09:00:00", // the same admission repeated by prison-api - dropped
-        "LEI" to "2026-02-01T09:00:00", // a later Leeds stay with no property handled - dropped
-        "MDI" to "2025-09-01T09:00:00", // an earlier stay at the current prison - dropped
-        "MDI" to "2026-04-01T09:00:00", // the current stay - kept
+      listOf("LEI" to "2025-06-01T09:00:00"), // an earlier Leeds stay - dropped
+      listOf(
+        "LEI" to "2025-09-01T09:00:00", // another earlier Leeds stay - dropped
+        "MDI" to "2025-10-01T09:00:00", // an earlier transfer in to the current prison - dropped
       ),
-      transfers = listOf("MDI" to "2025-10-01T09:00:00"), // an earlier transfer in to the current prison - dropped
+      listOf(
+        "LEI" to "2025-12-01T09:00:00", // began the stay in which the container was stored - kept
+        "LEI" to "2025-12-01T09:00:00", // the same stay repeated - dropped
+      ),
+      listOf("LEI" to "2026-02-01T09:00:00"), // a later Leeds stay with no property handled - dropped
+      listOf("MDI" to "2026-04-01T09:00:00"), // the current stay - kept
     )
 
     webTestClient.get().uri("/property-containers/prisoner/A1234BC/events")
@@ -903,7 +905,27 @@ class PropertyContainerResourceIntegrationTest : IntegrationTestBase() {
       .jsonPath("$[0].eventDateTime").isEqualTo("2026-04-01T09:00:00")
       .jsonPath("$[4].itemType").isEqualTo("PRISONER_MOVEMENT")
       .jsonPath("$[4].toPrisonName").isEqualTo("Leeds (HMP)")
+      .jsonPath("$[4].movementKind").isEqualTo("ADMISSION")
       .jsonPath("$[4].eventDateTime").isEqualTo("2025-12-01T09:00:00")
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = [403, 404, 503])
+  fun `timeline still shows the property events when person-location-api returns an error`(status: Int) {
+    hmppsAuth.stubGrantToken()
+    prisonerSearch.stubGetPrisoner("A1234BC")
+    prisonRegister.stubGetPrisons()
+    locations.stubPostLocationsBatch(LOCATION_B.toString())
+    personLocation.stubGetTimelineError("A1234BC", status)
+
+    webTestClient.get().uri("/property-containers/prisoner/A1234BC/events")
+      .headers(setAuthorisation(roles = listOf("ROLE_PRISONER_PROPERTY__RO")))
+      .exchange()
+      .expectStatus().isOk
+      .expectBody()
+      // the 3 seed events, with no arrivals
+      .jsonPath("$.length()").isEqualTo(3)
+      .jsonPath("$[?(@.itemType == 'PRISONER_MOVEMENT')]").isEmpty
   }
 
   @Test
@@ -926,13 +948,11 @@ class PropertyContainerResourceIntegrationTest : IntegrationTestBase() {
     )
     laterStay.refreshDerivedState()
     repository.save(laterStay)
-    prisonApi.stubGetPrisonTimeline(
+    personLocation.stubGetTimeline(
       "A1234BC",
-      admissions = listOf(
-        "LEI" to "2025-12-01T09:00:00", // began the seed container's stay - kept
-        "LEI" to "2026-06-15T09:00:00", // began the later container's stay - kept
-        "MDI" to "2026-08-01T09:00:00", // the last prison before release, with no property - dropped
-      ),
+      listOf("LEI" to "2025-12-01T09:00:00"), // began the seed container's stay - kept
+      listOf("LEI" to "2026-06-15T09:00:00"), // began the later container's stay - kept
+      listOf("MDI" to "2026-08-01T09:00:00"), // the last prison before release, with no property - dropped
     )
 
     webTestClient.get().uri("/property-containers/prisoner/A1234BC/events")
@@ -945,8 +965,10 @@ class PropertyContainerResourceIntegrationTest : IntegrationTestBase() {
       .jsonPath("$[0].eventType").isEqualTo("CREATED_SEALED")
       .jsonPath("$[0].sealNumber").isEqualTo("SEAL020")
       .jsonPath("$[1].itemType").isEqualTo("PRISONER_MOVEMENT")
+      .jsonPath("$[1].movementKind").isEqualTo("ADMISSION")
       .jsonPath("$[1].eventDateTime").isEqualTo("2026-06-15T09:00:00")
       .jsonPath("$[5].itemType").isEqualTo("PRISONER_MOVEMENT")
+      .jsonPath("$[5].movementKind").isEqualTo("ADMISSION")
       .jsonPath("$[5].eventDateTime").isEqualTo("2025-12-01T09:00:00")
   }
 
@@ -1014,7 +1036,7 @@ class PropertyContainerResourceIntegrationTest : IntegrationTestBase() {
     hmppsAuth.stubGrantToken()
     prisonRegister.stubGetPrisons()
     prisonerSearch.stubGetPrisonerNotFound("Z9999ZZ")
-    prisonApi.stubGetPrisonTimelineEmpty("Z9999ZZ")
+    personLocation.stubGetTimeline("Z9999ZZ")
 
     webTestClient.get().uri("/property-containers/prisoner/Z9999ZZ/events")
       .headers(setAuthorisation(roles = listOf("ROLE_PRISONER_PROPERTY__RO")))
