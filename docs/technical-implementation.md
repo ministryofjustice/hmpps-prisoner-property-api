@@ -213,7 +213,7 @@ the bug this section exists to prevent.
 | `PrisonerSearchClient` | Prisoner Search | Name, current prison, release dates; batch lookups for the establishment list | Not cached. Batched in chunks of 1000; a failed chunk degrades to empty rather than failing the page. |
 | `PrisonRegisterClient` | Prison Register | Prison id → name; active prison ids | **Cached 24h** (`prisonNames`, per-pod, scheduled evict). A stale name is cosmetic. Uses the unauthenticated `/prisons` endpoint. |
 | `LocationsClient` | Locations Inside Prison | Resolve/validate storage locations, capacity, location CRUD | **Deliberately not cached** — it drives capacity and validation decisions that must stay consistent across pods. |
-| `PrisonApiClient` | Prison API | The prisoner's admission/transfer history for the timeline | Not cached. **Degrades gracefully** — any failure returns null and the timeline simply omits movement items rather than 500ing. Needs `VIEW_PRISONER_DATA` on the system client. |
+| `PersonLocationClient` | Person Location | The prisoner's admission/transfer history for the timeline | Not cached. **Degrades gracefully** — on any failure the timeline simply omits movement items rather than 500ing. Needs `ROLE_PERSON_LOCATION__PERIOD_OF_CUSTODY__RO` on the system client. |
 
 All authenticated clients use client-credentials tokens via `OAuth2ClientConfiguration` (registration id
 `prisoner-property-api`). HMPPS Auth is never called for data — only for tokens and the health ping.
@@ -284,7 +284,7 @@ LocalStack) and authenticate with the `setAuthorisation()` JWT helper. **Docker 
 `OpenApiDocsTest` and `ResourceSecurityTest` enforce the annotation/role conventions above.
 
 `IntegrationTestBase` registers WireMock extensions for **all five** upstreams — HMPPS Auth, prisoner
-search, prison register, locations inside prison and prison API — so a new test gets every stub seam for
+search, prison register, locations inside prison and person location — so a new test gets every stub seam for
 free and does not need to add one.
 
 Full check: `./gradlew check`. See the [README](../README.md) for the rest.
@@ -295,8 +295,8 @@ Full check: `./gradlew check`. See the [README](../README.md) for the rest.
 
 - [`timeline-events-architecture-scoping.md`](timeline-events-architecture-scoping.md) is a **superseded
   draft**. It was a decision aid written before the timeline work; most of what it proposes is now built,
-  and some of its current-state claims are false (it says there is no prison-api client — there is). It is
-  kept for the *why*. Do not read it as current state.
+  and some of its current-state claims are false (it proposes a prison-api client; arrivals come from
+  person-location-api). It is kept for the *why*. Do not read it as current state.
 - `server/routes/index.test.ts` in the UI is a single ~3,000-line route test, even though the routes
   themselves were split into one file per journey. Noted here because someone crossing over from this repo
   will go looking for `establishmentList.test.ts` and not find it.

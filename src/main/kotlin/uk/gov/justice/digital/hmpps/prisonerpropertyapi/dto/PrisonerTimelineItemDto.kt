@@ -190,7 +190,7 @@ data class PrisonerTimelineItemDto(
 
     /**
      * Build a synthesised prisoner-movement item (an admission into custody or a transfer in from another
-     * prison), derived at read time from prison-api. Not backed by a stored event, so it carries a
+     * prison), derived at read time from person-location-api. Not backed by a stored event, so it carries a
      * deterministic id derived from the prisoner, kind, destination prison and date, and sits on the timeline
      * at the date the person entered that prison.
      */

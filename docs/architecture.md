@@ -39,6 +39,7 @@ flowchart LR
         auth["HMPPS Auth"]
         search["Prisoner Search"]
         prisonapi["Prison API"]
+        personlocation["Person Location"]
         register["Prison Register"]
         locations["Locations Inside Prison"]
         users["Manage Users"]
@@ -66,14 +67,15 @@ flowchart LR
     class ui,api,db mine
 ```
 
-Which side calls what — kept as a table rather than as arrows, because eight services × two callers is
+Which side calls what — kept as a table rather than as arrows, because nine services × two callers is
 unreadable as a diagram and rots into spaghetti the moment anything is added:
 
 | Service | Called by | For |
 | --- | --- | --- |
 | HMPPS Auth | UI + API | Staff sign-in (UI); service tokens (both) |
 | Prisoner Search | UI + API | Who someone is, which prison they're in, release dates |
-| Prison API | UI + API | Prisoner photo and NOMIS splash screen (UI); admission/transfer history for the timeline (API) |
+| Prison API | UI | Prisoner photo and NOMIS splash screen |
+| Person Location | API | Admission/transfer history for the timeline |
 | Prison Register | API | Prison id → name |
 | Locations Inside Prison | **API only** | Storage locations and their capacity |
 | Manage Users | UI | The signed-in user's caseload; staff display names |
@@ -124,7 +126,7 @@ flowchart TB
         resource --> event
     end
 
-    ext["Prisoner Search · Prison Register<br/>Locations Inside Prison · Prison API"]
+    ext["Prisoner Search · Prison Register<br/>Locations Inside Prison · Person Location"]
     extui["Prisoner Search · Prison API<br/>Manage Users · Audit · DPS Components"]
     db[("Postgres")]
     sns{{"domainevents SNS"}}
