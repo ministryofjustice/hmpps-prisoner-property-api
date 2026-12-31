@@ -20,7 +20,7 @@ generic-service:
     modsecurity_enabled: true
     # Defining a snippet overrides the chart default, so we reproduce the standard
     # blocking scaffold (engine on, team/namespace log tag, method allowlist, 406 denial)
-    # and then add a path-scoped, field-level exclusion for the NOMIS sync/migrate endpoints.
+    # and then add field-level exclusions: one for the NOMIS sync/migrate endpoints, and some for fields staff fill in.
     modsecurity_snippet: |
       SecRuleEngine On
       # github_team tag drives OpenSearch document-level security: only members of this GitHub team
@@ -42,6 +42,12 @@ generic-service:
       # NB: nginx wraps this whole snippet in a single-quoted modsecurity_rules directive, so it
       # must contain no apostrophe characters anywhere (including in comments) or the config breaks.
       SecRule REQUEST_URI "@beginsWith /sync/property-containers" "id:900900,phase:1,pass,nolog,ctl:ruleRemoveTargetByTag=attack-sqli;ARGS:json.sealMark,ctl:ruleRemoveTargetByTag=attack-rce;ARGS:json.sealMark"
+      # Staff type and search for the same seal numbers, and name and search for storage locations. The language-shell tag
+      # covers the system command rules: this service never runs system commands. Every other rule still checks these fields.
+      # The json. prefix is for a request body and the plain name is for a search
+      SecRuleUpdateTargetByTag "language-shell" "!ARGS:json.sealNumber|!ARGS:json.previousSealNumber|!ARGS:json.localName|!ARGS:sealNumber|!ARGS:query|!ARGS:storageLocation"
+      SecRuleUpdateTargetById 942100 "!ARGS:json.sealNumber|!ARGS:json.previousSealNumber|!ARGS:sealNumber|!ARGS:query"
+      SecRuleUpdateTargetById 942360 "!ARGS:json.sealNumber|!ARGS:json.previousSealNumber|!ARGS:sealNumber|!ARGS:query"
 
   # Environment variables to load into the deployment
   env:
